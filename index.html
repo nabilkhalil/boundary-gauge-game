@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boundary gauge game</title>
+<meta name="claude:search" content="A 3D game that teaches GD&T material boundaries to complete beginners. Students turn, tilt and weigh a flanged part, then calculate MMB, LMB and RMB sizes and drop the part into a functional gauge they have built. Yellow stage, teal part, nine stages plus an open lab. Also known as a datum shift simulator or functional gauge simulator.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/* Textbook colours: yellow frames, teal part, black ink; red marks the boundary */
+:root{color-scheme:light dark;--stage:light-dark(#ffe04a,#0f4039);--bg:light-dark(#fff,#101c1a);--ink:light-dark(#141414,#eef6f3);--soft:light-dark(#565656,#a9bdb7);--line:light-dark(#141414,#5d7a73);--teal:light-dark(#0b7566,#6fdcc7);--tint:light-dark(#e2f6f1,#1a332e);--red:light-dark(#c8174a,#ff7d9d);--frame:#ffe94d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow:hidden}
+h1,h2,h3,button,.big,.fcf,.tag,.eq{font-family:"Barlow Semi Condensed","Arial Narrow",sans-serif;font-weight:700}
+button{font-size:17px;min-height:44px;padding:6px 14px;border:2px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible,summary:focus-visible,.pad:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button.on{background:var(--ink);color:var(--bg)}button.go{background:var(--teal);color:var(--bg);border-color:var(--teal)}button:disabled{opacity:.4;cursor:default}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#app{height:100%;display:grid;grid-template:auto auto minmax(0,44fr) minmax(0,56fr)/minmax(0,1fr)}
+#prog{padding:5px 16px 7px;border-bottom:2px solid var(--line);font-size:14px;line-height:1.3}#prog p{margin:0 0 4px;display:flex;justify-content:space-between;gap:10px}
+.bar{height:8px;border-radius:4px;background:var(--tint);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--teal);transition:width .4s}
+#list .bar{grid-column:1/-1;margin-top:8px}#list em{font:600 14px/1.3 Barlow,sans-serif;grid-column:1/-1;margin-top:4px}#list .go .bar{background:transparent;box-shadow:inset 0 0 0 1px var(--bg)}#list .go .bar i{background:var(--bg)}.qn{font-size:14px;color:var(--soft);margin:0 0 2px!important}
+header{display:flex;align-items:center;gap:10px;padding:6px 16px;border-bottom:2px solid var(--line)}
+header h1{font-size:20px;line-height:1.1;margin:0;flex:1}
+#score{font-family:"Barlow Semi Condensed",sans-serif;font-weight:700;font-size:17px;white-space:nowrap}
+#stage{position:relative;background:var(--stage);overflow:hidden}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+#tools{position:absolute;left:10px;bottom:10px;display:flex;gap:6px}#tools button{font-size:15px;padding:4px 10px}
+#zoomed{position:absolute;right:10px;bottom:10px;font-size:13px;background:var(--bg);padding:2px 8px;border-radius:4px}
+.tag{position:absolute;left:0;top:0;transform:translate(-50%,-50%);min-height:36px;min-width:36px;padding:2px 8px;font-size:17px;background:var(--frame);color:#141414;border:2px solid #141414;border-radius:0}
+.tag.seen{background:#fff}
+#dims span{position:absolute;left:0;top:0;transform:translate(8px,-50%);font:700 16px/1.15 "Barlow Semi Condensed",sans-serif;background:#fff;color:#141414;border:2px solid #141414;padding:3px 7px;white-space:nowrap;pointer-events:none}#dims .r{border-color:#c8174a;color:#c8174a}
+.do{background:var(--ink);color:var(--bg);padding:8px 12px;border-radius:6px;font-weight:600}
+.boxes{display:flex;gap:6px;align-items:center;margin:0 0 12px;font:700 24px/1 "Barlow Semi Condensed",sans-serif}.boxes div{border:2px dashed var(--soft);border-radius:6px;padding:8px 4px;text-align:center;flex:0 1 92px}.boxes div.f{border-style:solid;border-color:var(--line);background:var(--tint)}.boxes div.a{border:3px solid var(--red)}.boxes small{display:block;font:500 13px/1.15 Barlow,sans-serif;margin-top:4px}
+.q{font-weight:600;font-size:18px;line-height:1.3}.opt{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:10px;max-width:560px}.opt button{min-height:52px}.opt small{display:block;font:500 14px/1.2 Barlow,sans-serif}
+#stamp{position:absolute;top:14px;left:50%;transform:translateX(-50%) rotate(-3deg);font:700 28px/1 "Barlow Semi Condensed",sans-serif;padding:8px 16px;border:4px solid;background:var(--bg);border-radius:6px;opacity:0;pointer-events:none;white-space:nowrap}
+#stamp.show{opacity:1;animation:hit .25s}#stamp.y{color:var(--teal)}#stamp.n{color:var(--red)}
+@keyframes hit{from{transform:translateX(-50%) rotate(-3deg) scale(1.7);opacity:0}}
+#load{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:20px;color:var(--ink)}
+#panel{overflow-y:auto;border-top:2px solid var(--line);display:flex;flex-direction:column}
+#body{padding:14px 16px 8px;flex:1}#body h2{font-size:27px;line-height:1.08;margin:0 0 8px}#body p{margin:0 0 10px;max-width:66ch}
+#fb,#ask,#nx{scroll-margin-bottom:70px}#body h3{font-size:19px;margin:16px 0 6px}
+#nav{position:sticky;bottom:0;background:var(--bg);display:flex;gap:8px;align-items:center;padding:8px 16px;border-top:1px solid var(--line)}
+#dots{flex:1;font-size:14px;color:var(--soft)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
+.note{background:var(--tint);padding:10px 12px;border-radius:6px;margin:0 0 10px;max-width:70ch}.note.bad{box-shadow:inset 0 0 0 2px var(--red)}
+.fcf{display:inline-flex;background:var(--frame);color:#141414;border:2px solid #141414;font-size:20px;line-height:1;max-width:100%}
+.fcf>*{border:0;border-right:2px solid #141414;border-radius:0;background:none;color:inherit;font:inherit;display:flex;align-items:center;gap:4px;padding:6px 9px;min-height:40px}.fcf>*:last-child{border-right:0}
+.fcf>.hot{background:#ff9db5}.fcf>button.seen{background:#fff}
+.fcf svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2}
+.m{display:inline-grid;place-content:center;width:1.25em;height:1.25em;border:2px solid;border-radius:50%;font-size:.8em;line-height:1}
+.sl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;margin:0 0 10px;font-weight:500}.sl output{font:700 20px "Barlow Semi Condensed",sans-serif}
+.sl input{grid-column:1/-1;width:100%;height:36px;margin:0;accent-color:var(--teal)}
+.eq{font-size:30px;line-height:1.1;margin:8px 0 12px}.big{font-size:34px;line-height:1.1}
+.pick{display:grid;grid-template-columns:92px minmax(0,1fr);gap:8px;align-items:center;margin-bottom:8px;font-size:15px}.pick .row{margin:0;gap:6px}.pick button{padding:4px 11px}
+.padw{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.pad{width:148px;height:148px;background:var(--tint);border:2px solid var(--line);border-radius:6px;touch-action:none;cursor:grab;flex:none}
+.bars{display:grid;gap:6px;margin:4px 0 12px}.bars div{display:grid;grid-template-columns:104px minmax(0,1fr) 62px;gap:8px;align-items:center;font-size:15px}.bars i{display:block;height:16px;background:var(--teal)}.bars .r i{background:var(--red)}.bars b{font:700 18px "Barlow Semi Condensed",sans-serif}
+#menu{position:fixed;inset:0;background:var(--bg);overflow:auto;z-index:5;padding:14px 16px 40px}#menu[hidden]{display:none}#menu>div{max-width:860px;margin:auto}
+#menu h2{font-size:32px;margin:4px 0 12px}#list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px}
+#list button{text-align:left;display:grid;grid-template-columns:minmax(0,1fr) auto;padding:10px 14px;gap:0 8px}#list small{font:400 15px/1.35 Barlow,sans-serif;grid-column:1/-1}
+.st{letter-spacing:1px;color:var(--teal)}
+details{margin:14px 0;border-top:1px solid var(--line);padding-top:8px}summary{cursor:pointer;font-weight:600;min-height:36px}
+.vals{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(4,minmax(0,1fr));gap:6px;align-items:center;font-size:14px}.vals input{font:16px Barlow,sans-serif;width:100%;height:44px;padding:4px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:4px}
+@media(min-width:860px){#app{grid-template:auto auto minmax(0,1fr)/minmax(0,1fr) minmax(400px,38%)}header,#prog{grid-column:1/-1}#prog{padding-inline:24px}#panel{border-top:0;border-left:2px solid var(--line)}#body{padding:24px 24px 8px}#nav{padding:10px 24px}header h1{font-size:24px}#body h2{font-size:34px}}
+</style>
+<div id="app">
+<header><h1>Boundary gauge game</h1><span id="score">0% done</span><button id="mbtn">Stages</button></header>
+<div id="prog"><p><span id="left">Loading your progress</span><span id="pts"></span></p><div class="bar" id="pbar" role="progressbar" aria-label="Game completed" aria-valuemin="0" aria-valuemax="100"><i style="width:0"></i></div></div>
+<div id="stage"><div id="load">Setting up the 3D workshop…</div><div id="tags"></div><div id="dims" aria-hidden="true"></div><div id="stamp" role="status"></div>
+<div id="tools" hidden><button id="cut">Cut in half</button><button id="cam">Reset view</button></div><div id="zoomed" hidden></div></div>
+<main id="panel"><div id="body"><h2>Your job: build the gauge</h2><p>A flange goes into a gauge. If it drops in, it will assemble. You decide how big every hole and pin in that gauge must be.</p></div>
+<div id="nav"><button id="back">Back</button><span id="dots"></span><button id="next" class="go">Next</button></div></main>
+</div>
+<div id="menu" hidden><div><div class="row"><h2 style="flex:1">Choose a stage</h2><button id="mclose">Close</button></div><p class="big" id="mp" style="margin:0"></p><p id="ml" style="margin:4px 0 10px"></p><div class="row"><button class="go" id="cont">Continue</button></div><div id="list"></div>
+<details><summary>Notes for the lecturer</summary>
+<p><b>By the end, a student can:</b> tell internal from external features; find MMC and LMC; read a feature control frame; explain datum precedence; calculate MMB and LMB for a given reference; and explain datum shift.</p>
+<p><b>MMB.</b> External: MMC + tolerance to the higher-precedence datums. Internal: MMC − tolerance. With no higher-precedence datum, only size counts.</p>
+<p><b>LMB.</b> The game uses the worst-case inner boundary. These tolerances are stated at MMC, so bonus is included: external LMC − (tolerance + size tolerance), internal LMC + (tolerance + size tolerance). If a drawing states the tolerance RFS or at LMC, no bonus applies and LMB = LMC ∓ tolerance. Some references and software teach only that shorter form, so check it against your own text before marking LMB answers.</p>
+<p><b>RMB.</b> The simulator closes on the real feature, so it has no fixed size and gives no shift.</p>
+<p><b>What the 3D model simplifies.</b> The three holes share one size. Tilt acts in one direction. Form error is left out, and small-angle geometry is used. The fit check searches part movement in X, Y and rotation for a position where every pin enters. Errors are drawn enlarged, but all calculations use true millimetres.</p></details></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),n=v=>{const s=(Math.round(v*1000)/1000).toFixed(3).replace(/0+$/,'');return s.endsWith('.')?s+'0':s};
+/* ---------- calculation engine (true millimetres) ---------- */
+const BOOK={B:{nom:25,p:.1,m:.1,tol:.2},C:{nom:16,p:.1,m:.1,tol:.1},D:{nom:12,p:.2,m:.1,tol:.4},H:{nom:9,p:.3,m:.3,tol:.4}};
+const NAME={A:'flat face',B:'boss',C:'slot',D:'centre bore',H:'bolt hole'};
+const copy=o=>JSON.parse(JSON.stringify(o)),ext=f=>f==='B',dia=f=>f==='C'?'':'Ø';
+const mmc=(s,f)=>ext(f)?s[f].nom+s[f].p:s[f].nom-s[f].m,lmc=(s,f)=>ext(f)?s[f].nom-s[f].m:s[f].nom+s[f].p,sizeTol=(s,f)=>s[f].p+s[f].m;
+const REFS=[['A','B','C'],['B'],['A','D'],['D']];
+function bound(s,f,mod,prec){const t=prec?s[f].tol:0,g=ext(f)?1:-1;if(mod==='M')return mmc(s,f)+g*t;if(mod==='L')return lmc(s,f)-g*(t+(prec?sizeTol(s,f):0));return null}
+const L1=15,T=10,RB=28,RS=34,HA=[90,180,270].map(a=>a*Math.PI/180);
+const perfect=s=>({B:s.B.nom,tilt:0,C:s.C.nom,ec:0,D:s.D.nom,ed:0,dt:0,H:s.H.nom,px:0,py:0,sp:0});
+const holeErr=(a,i)=>[a.px+a.sp*Math.cos(HA[i]),a.py+a.sp*Math.sin(HA[i])];
+/* clearance left between each datum feature and its boundary (radius or half-width) */
+function clear(s,a,refs,mods,f){const prim=refs[0]===f,md=mods[f];if(md==='R')return 0;const b=bound(s,f,md,!prim);
+ const e=f==='B'?(prim?0:a.tilt):f==='D'?(prim?0:a.dt):0,x=a[f];
+ return (md==='M')?(ext(f)?b-(x+e):(x-e)-b)/2:(ext(f)?(x-e)-b:b-(x+e))/2}
+function check(s,a,refs,mods,q){const v={};
+ for(const f of refs){if(f==='A')continue;const c=clear(s,a,refs,mods,f);
+  v[f]=(f==='C'?Math.abs(q.y+RS*q.t+a.ec):Math.hypot(q.x,q.y+(f==='D'?a.ed:0)))-c}
+ const lean=refs[0]==='B'?a.tilt/L1*T:refs[0]==='D'?a.dt/(L1+T)*T:0,pin=mmc(s,'H')-s.H.tol,r=(a.H-lean-pin)/2;
+ v.h=HA.map((h,i)=>{const e=holeErr(a,i);return Math.hypot(q.x+e[0]-q.t*RB*Math.sin(h),q.y+e[1]+q.t*RB*Math.cos(h))-r});
+ v.worst=Math.max(...v.h,...refs.filter(f=>f!=='A').map(f=>v[f]));return v}
+function clampPose(s,a,refs,mods,q){q={...q};const f=refs.find(r=>r==='B'||r==='D'),o=f==='D'?a.ed:0,c=Math.max(0,clear(s,a,refs,mods,f)),d=Math.hypot(q.x,q.y+o);
+ if(d>c){const k=d?c/d:0;q.x*=k;q.y=(q.y+o)*k-o}
+ if(refs.includes('C')){const cc=Math.max(0,clear(s,a,refs,mods,'C')),u=q.y+RS*q.t+a.ec;q.t+=(Math.max(-cc,Math.min(cc,u))-u)/RS}
+ return q}
+function solve(s,a,refs,mods){let best={x:0,y:0,t:0},bv=Infinity,w=.6;
+ for(let k=0;k<22;k++){const c=best;for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++)for(let m=-3;m<=3;m++){
+  const q=clampPose(s,a,refs,mods,{x:c.x+i*w/3,y:c.y+j*w/3,t:c.t+m*w/3/RB}),v=check(s,a,refs,mods,q).worst;if(v<bv-1e-12){bv=v;best=q}}w*=.62}
+ return {q:best,ok:bv<=1e-6,v:bv}}
+window.GAUGE={BOOK,bound,mmc,lmc,check,solve,perfect,clear,clampPose};
+
+/* ---------- symbols ---------- */
+const SYM={pos:'<svg viewBox="0 0 20 20" aria-label="position"><circle cx="10" cy="10" r="5.5"/><path d="M10 0v20M0 10h20"/></svg>',perp:'<svg viewBox="0 0 20 20" aria-label="perpendicularity"><path d="M10 2v15M2 17h16"/></svg>'};
+const M=x=>x==='R'?'':`<span class="m">${x}</span>`;
+const fcf=(sym,tol,refs,mods={},hot,d=true)=>`<span class="fcf"><span>${SYM[sym]}</span><span>${d?'Ø':''}${n(tol)}${M('M')}</span>${refs.map(r=>`<span${r===hot?' class="hot"':''}>${r}${r==='A'?'':M(mods[r]||'M')}</span>`).join('')}</span>`;
+
+/* ---------- 3D scene ---------- */
+const S={spec:copy(BOOK),act:perfect(BOOK),pose:{x:0,y:0,t:0},z:0,ex:6,flip:false,cut:false,lean:0,g:null,ghosts:[],dims:[],near:false,tags:[],hi:null,bad:[],wob:0,seen:{}};
+let R,scene,cam,ctl,root,part,gauge,dirty=true,ok3d=false;const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const X=(f,v)=>S.spec[f].nom+S.ex*(v-S.spec[f].nom);
+let mats,pPlane,gPlane,hatch;
+function init3d(){
+ R=new THREE.WebGLRenderer({antialias:true,alpha:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.localClippingEnabled=true;R.outputEncoding=THREE.sRGBEncoding;R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+ $('stage').prepend(R.domElement);R.domElement.setAttribute('aria-label','3D view of the part and gauge. Drag to turn it.');
+ scene=new THREE.Scene();cam=new THREE.PerspectiveCamera(32,1,10,900);ctl=new THREE.OrbitControls(cam,R.domElement);ctl.enablePan=false;ctl.minDistance=90;ctl.maxDistance=420;ctl.maxPolarAngle=1.62;ctl.addEventListener('change',()=>dirty=true);
+ scene.add(new THREE.HemisphereLight(0xffffff,0x8a7a50,.68));const l=new THREE.DirectionalLight(0xffffff,.75);l.position.set(-60,130,70);l.castShadow=true;l.shadow.mapSize.set(1024,1024);Object.assign(l.shadow.camera,{left:-80,right:80,top:80,bottom:-80,near:20,far:320});l.shadow.bias=-.002;scene.add(l);
+ const fl=new THREE.Mesh(new THREE.PlaneGeometry(600,600),new THREE.ShadowMaterial({opacity:.22}));fl.rotation.x=-Math.PI/2;fl.position.y=-22.2;fl.receiveShadow=true;scene.add(fl);
+ root=new THREE.Group();root.rotation.x=-Math.PI/2;scene.add(root);part=new THREE.Group();gauge=new THREE.Group();root.add(gauge,part);
+ pPlane=new THREE.Plane(new THREE.Vector3(1,0,0),0);gPlane=new THREE.Plane(new THREE.Vector3(1,0,0),0);
+ const c=document.createElement('canvas');c.width=c.height=32;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,32,32);x.strokeStyle='#222';x.lineWidth=3;for(const o of[-32,0,32]){x.beginPath();x.moveTo(o,32);x.lineTo(o+32,0);x.stroke()}hatch=new THREE.CanvasTexture(c);hatch.wrapS=hatch.wrapT=THREE.RepeatWrapping;
+ const mk=(col,o={})=>new THREE.MeshStandardMaterial({color:col,roughness:.5,metalness:.12,side:THREE.DoubleSide,...o});
+ mats={part:mk(0x2fa892),hi:mk(0xe8557f),steel:mk(0x4d5561,{metalness:.35}),sim:mk(0x8b95a5,{metalness:.35}),bad:mk(0xe0245e),ghost:mk(0xe0245e,{transparent:true,opacity:.36,depthWrite:false}),
+  line:new THREE.LineBasicMaterial({color:0x141414}),cp:new THREE.MeshBasicMaterial({color:0x8fe6d6,map:hatch,side:THREE.DoubleSide}),cs:new THREE.MeshBasicMaterial({color:0x6d7788,side:THREE.DoubleSide}),ck:new THREE.MeshBasicMaterial({color:0x141414,depthTest:false}),cr:new THREE.MeshBasicMaterial({color:0xd4124c,side:THREE.DoubleSide,depthTest:false}),cg:new THREE.MeshBasicMaterial({color:0xaab2bf,map:hatch,side:THREE.DoubleSide})};
+ new ResizeObserver(size).observe($('stage'));size();ok3d=true;view()}
+function size(){const e=$('stage'),w=e.clientWidth,h=e.clientHeight;if(!w||!h)return;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();dirty=true}
+let camTo=null;
+function view(now,wide){if(!R)return;const k=Math.max(1,1.15/cam.aspect),w=wide||S.z>5,up=w?20:S.near?-2:S.cut?-5:0;camTo=(S.cut?new THREE.Vector3(-190,62,62):new THREE.Vector3(58,128,142)).multiplyScalar(k*(w?1.22:S.near?.74:S.cut?.9:1));ctl.target.set(0,up,0);if(now||still){cam.position.copy(camTo);camTo=null}ctl.update();dirty=true}
+const add=(grp,geo,mat,plane,lines=true)=>{mat=mat.clone();mat.clippingPlanes=S.cut?[plane]:null;const m=new THREE.Mesh(geo,mat);m.castShadow=!mat.transparent;m.receiveShadow=!mat.transparent;grp.add(m);if(lines){const lm=mats.line.clone();lm.clippingPlanes=mat.clippingPlanes;grp.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo,32),lm))}return m};
+const wipe=g=>{for(const c of[...g.children]){g.remove(c);c.geometry?.dispose();c.material?.dispose()}};
+const circ=(r,x=0,y=0)=>{const p=new THREE.Path();p.absarc(x,y,r,0,Math.PI*2,true);return p};
+const ext3=(sh,d,z)=>{const g=new THREE.ExtrudeGeometry(sh,{depth:d,bevelEnabled:false,curveSegments:48});g.translate(0,0,z);return g};
+function shear(g,test,k,z0){if(!k)return;const p=g.attributes.position;for(let i=0;i<p.count;i++)if(test(Math.hypot(p.getX(i),p.getY(i))))p.setY(i,p.getY(i)+k*(p.getZ(i)-z0));g.computeVertexNormals()}
+function quad(grp,pts,mat){const g=new THREE.BufferGeometry(),x=-.02,P=[],U=[];for(const i of[0,1,2,0,2,3]){P.push(x,pts[i][0],pts[i][1]);U.push(pts[i][0]/5,pts[i][1]/5)}g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));grp.add(new THREE.Mesh(g,mat.clone()))}
+const rect=(grp,y0,y1,z0,z1,m)=>quad(grp,[[y0,z0],[y1,z0],[y1,z1],[y0,z1]],m);
+function build(){if(!ok3d)return;wipe(part);wipe(gauge);const a=S.act,e=S.ex;
+ const rB=X('B',a.B)/2,rD=X('D',a.D)/2,w=X('C',a.C),yc=e*a.ec,rH=X('H',a.H)/2,yD=e*a.ed,kB=e*a.tilt/L1,kD=e*a.dt/(L1+T),zD=-L1+(L1+T)/2,mid=(rB+rD)/2;
+ const hp=HA.map((h,i)=>{const q=holeErr(a,i);return[RB*Math.cos(h)+e*q[0],RB*Math.sin(h)+e*q[1]]});
+ const sh=new THREE.Shape(),a1=Math.asin((yc+w/2)/40),a2=2*Math.PI+Math.asin((yc-w/2)/40);
+ sh.absarc(0,0,40,a1,a2,false);sh.lineTo(RB,yc-w/2);sh.lineTo(RB,yc+w/2);sh.closePath();sh.holes.push(circ(rD,0,yD),...hp.map(p=>circ(rH,...p)));
+ const fg=ext3(sh,T,0);shear(fg,r=>r<mid,kD,zD);
+ const bs=new THREE.Shape();bs.absarc(0,0,rB,0,Math.PI*2,false);bs.holes.push(circ(rD,0,yD));const bg=ext3(bs,L1,-L1);shear(bg,r=>r>mid,kB,-L1/2);shear(bg,r=>r<mid,kD,zD);
+ const H=S.hi;add(part,fg,mats[H==='A'?'hi':'part'],pPlane);add(part,bg,mats[H==='B'?'hi':'part'],pPlane);
+ const mark=(g,f)=>{if(H===f)add(part,g,mats.bad,pPlane,false)};
+ mark(new THREE.CylinderGeometry(rD*.99,rD*.99,L1+T,48,1,true).rotateX(Math.PI/2).translate(0,yD,zD),'D');
+ if(H==='C'){const g=new THREE.BoxGeometry(12,.5,T);add(part,g.clone().translate(RS,yc+w/2,T/2),mats.bad,pPlane,false);add(part,g.translate(RS,yc-w/2,T/2),mats.bad,pPlane,false);add(part,new THREE.BoxGeometry(.5,w,T).translate(RB,yc,T/2),mats.bad,pPlane,false)}
+ if(H==='H')hp.forEach(p=>add(part,new THREE.CylinderGeometry(rH*.98,rH*.98,T+.3,36,1,true).rotateX(Math.PI/2).translate(p[0],p[1],T/2),mats.bad,pPlane,false));
+ if(S.cut){const c=mats.cp,hh=i=>Math.sqrt(Math.max(0,rH*rH-hp[i][0]**2)),yT=z=>yD+kD*(z-zD),yB=z=>kB*(z+L1/2);
+  quad(part,[[yT(0)+rD,0],[hp[0][1]-hh(0),0],[hp[0][1]-hh(0),T],[yT(T)+rD,T]],c);rect(part,hp[0][1]+hh(0),40,0,T,c);
+  quad(part,[[yT(0)-rD,0],[hp[2][1]+hh(2),0],[hp[2][1]+hh(2),T],[yT(T)-rD,T]],c);rect(part,-40,hp[2][1]-hh(2),0,T,c);
+  quad(part,[[yT(-L1)+rD,-L1],[yB(-L1)+rB,-L1],[yB(0)+rB,0],[yT(0)+rD,0]],c);quad(part,[[yT(-L1)-rD,-L1],[yB(-L1)-rB,-L1],[yB(0)-rB,0],[yT(0)-rD,0]],c)}
+ for(const h of S.ghosts){const r=X(h.f,h.v)/2,grp=h.on==='gauge'?gauge:part,pl=h.on==='gauge'?gPlane:pPlane;
+  if(h.f==='C')add(grp,new THREE.BoxGeometry(13,r*2,T+6).translate(RS+1,0,T/2),mats.ghost,pl);
+  else{const len=h.f==='B'?L1:L1+T+4,z=h.f==='B'?-L1/2:zD;add(grp,new THREE.CylinderGeometry(r,r,len,64,1,h.f==='B').rotateX(Math.PI/2).translate(0,0,z),mats.ghost,pl);if(S.cut)for(const y of[r,-r])rect(grp,y-.45,y+.45,z-len/2-2,z+len/2+2,mats.cr)}}
+ if(S.g){const G=S.g,rr=G.B!=null?X('B',G.B)/2:18,PT=20,b=f=>mats[S.bad.includes(f)?'bad':'sim'];
+  const bp=new THREE.Shape();bp.absarc(0,0,52,0,Math.PI*2,false);bp.holes.push(circ(G.B!=null?rr+3:rr));add(gauge,ext3(bp,22,-22),mats.steel,gPlane);
+  if(G.B!=null){const rg=new THREE.Shape();rg.absarc(0,0,rr+3,0,Math.PI*2,false);rg.holes.push(circ(rr));add(gauge,ext3(rg,22.3,-22),b('B'),gPlane);if(S.cut){rect(gauge,rr,rr+3,-22,.3,mats.cs);rect(gauge,-rr-3,-rr,-22,.3,mats.cs)}}
+  if(G.H!=null){const r=X('H',G.H)/2;HA.forEach((h,i)=>add(gauge,new THREE.CylinderGeometry(r,r,PT,36).rotateX(Math.PI/2).translate(RB*Math.cos(h),RB*Math.sin(h),PT/2),b('h'+i),gPlane))}
+  if(G.C!=null)add(gauge,new THREE.BoxGeometry(13,X('C',G.C),PT).translate(RS+1.5,G.cy?e*G.cy:0,PT/2),b('C'),gPlane);
+  if(G.D!=null){const r=X('D',G.D)/2;add(gauge,new THREE.CylinderGeometry(r,r,PT+22,48).rotateX(Math.PI/2).translate(0,0,(PT-22)/2),b('D'),gPlane)}
+  if(S.cut){const c=mats.cg;const ro=G.B!=null?rr+3:rr;rect(gauge,ro,52,-22,0,c);rect(gauge,-52,-ro,-22,0,c);if(G.H!=null){const r=X('H',G.H)/2;for(const y of[RB,-RB])rect(gauge,y-r,y+r,0,PT,c)}if(G.D!=null){const r=X('D',G.D)/2;rect(gauge,-r,r,-22,PT,c)}}}
+ $('dims').innerHTML=S.dims.map(d=>`<span class="${d.r?'r':''}">${d.t}</span>`).join('');
+ S.dims.forEach(d=>{const h=X(d.f,d.v)/2,x=d.f==='C'?43:-1,z=d.z,grp=d.on==='gauge'?gauge:part,m=d.r?mats.cr:mats.ck,bx=(l,w,y)=>grp.add(new THREE.Mesh(new THREE.BoxGeometry(.5,l,w).translate(x,y,z),m.clone()));bx(h*2,.5,0);bx(.6,5,h);bx(.6,5,-h);d.p=[x,S.cut!==S.flip?-h:h,z]});
+ place();tags();$('zoomed').textContent=`Errors drawn ${e}× larger`;$('zoomed').hidden=false}
+function place(w={x:0,y:0,t:0,z:0,a:0}){if(!ok3d)return;const e=S.ex,q=S.pose,t=e*q.t+w.t;part.position.set(e*q.x+w.x,e*q.y+w.y,S.z+w.z);part.rotation.set((S.flip?Math.PI:0)+S.lean+w.a,0,t,'ZXY');
+ if(S.lean){const o=new THREE.Vector3(0,0,-L1/2).applyEuler(part.rotation);part.position.x-=o.x;part.position.y-=o.y}
+ part.updateWorldMatrix(true,false);const nx=new THREE.Vector3(Math.cos(t),Math.sin(t),0).transformDirection(root.matrixWorld);pPlane.setFromNormalAndCoplanarPoint(nx,part.getWorldPosition(new THREE.Vector3()));dirty=true}
+/* labels */
+const AN={A:[-10,33,0],B:[0,13,-6],C:[36,0,T/2],D:[0,0,-L1-6],H:[-28,0,0]};
+function tags(){$('tags').innerHTML=S.tags.map(t=>`<button class="tag${S.seen[t]?' seen':''}" data-t="${t}" aria-label="Datum ${t}: ${NAME[t]}">${t==='H'?'3× Ø9':t}</button>`).join('');$('tags').querySelectorAll('button').forEach(b=>b.onclick=()=>S.onTag?.(b.dataset.t));dirty=true}
+function putTags(){const w=$('stage').clientWidth,h=$('stage').clientHeight,v=new THREE.Vector3();for(const b of $('tags').children){v.set(...AN[b.dataset.t]).applyMatrix4(part.matrixWorld).project(cam);b.style.left=(v.x+1)/2*w+'px';b.style.top=(1-v.y)/2*h+'px'}[...$('dims').children].forEach((b,i)=>{const d=S.dims[i];if(!d?.p)return;v.set(...d.p).applyMatrix4((d.on==='gauge'?gauge:part).matrixWorld).project(cam);b.style.left=Math.min((v.x+1)/2*w,w-b.offsetWidth-14)+'px';b.style.top=(1-v.y)/2*h+'px'})}
+/* animation */
+let anim=null;const tween=(ms,f)=>new Promise(r=>{anim?.r(false);if(still){f(1);anim=null;return r(true)}anim={t0:performance.now(),ms,f,r}});
+function loop(t){requestAnimationFrame(loop);if(!ok3d)return;
+ if(anim){const a=anim,k=Math.min(1,(t-a.t0)/a.ms);a.f(Math.max(0,k));if(k>=1){if(anim===a)anim=null;a.r(true)}}
+ if(S.wob&&!still){const s=t/600,d=S.wob;place({x:d>=3?5*Math.sin(s):0,y:d>=3?4*Math.cos(s*.8):0,t:d>=1?.25*Math.sin(s*.7):0,z:d>=6?3*Math.sin(s*1.1):0,a:d>=6?.16*Math.sin(s*.9):0})}
+ if(camTo){cam.position.lerp(camTo,.13);if(cam.position.distanceTo(camTo)<1)camTo=null;ctl.update();dirty=true}
+ if(dirty){dirty=false;R.render(scene,cam);putTags()}}
+let stT;function stamp(txt,y){const s=$('stamp');s.textContent=txt;s.className='';void s.offsetWidth;s.className='show '+(y?'y':'n');clearTimeout(stT);stT=setTimeout(()=>s.className='',2600)}
+async function drop(block){S.wob=0;const rest=S.lean?5:0,end=block==='B'?L1:block==='D'?20+L1:block?20:rest;view(false,true);return tween(900,k=>{S.z=60+(end-60)*(1-(1-k)**3);if(block&&k<1)S.z=Math.max(end,S.z);place()})}
+function set(o){Object.assign(S,{act:perfect(S.spec),pose:{x:0,y:0,t:0},z:0,flip:false,lean:0,g:null,ghosts:[],dims:[],near:false,tags:[],hi:null,bad:[],wob:0,onTag:null,seen:{}},o);anim=null;build();
+ $('cut').className=S.cut?'on':'';view()}
+/* gauge and ghost sizes for a reference */
+function rig(s,a,refs,mods,sizes={}){const g={H:mmc(s,'H')-s.H.tol},gh=[];for(const f of refs){if(f==='A')continue;const prim=refs[0]===f;let v=sizes[f]??bound(s,f,mods[f],!prim);
+  if(mods[f]==='R'){v=f==='B'?a.B+(prim?0:a.tilt):f==='D'?a.D-(prim?0:a.dt):a.C}
+  if(mods[f]==='L')gh.push({f,v,on:'gauge'});else g[f]=v}
+ return{g,ghosts:gh,lean:refs[0]==='B'?-S.ex*a.tilt/L1:refs[0]==='D'?-S.ex*a.dt/(L1+T):0}}
+function worst(s,f){const a=perfect(s);a[f]=mmc(s,f);if(f==='B')a.tilt=s.B.tol;if(f==='C')a.ec=s.C.tol/2;if(f==='D')a.dt=s.D.tol;return a}
+
+/* ---------- game state ---------- */
+let G={pts:0,stars:{},lv:0,st:0,best:0};try{G={...G,...JSON.parse(localStorage.getItem('bgg')||'{}')}}catch{}
+if(!G.v){const t={};for(const[k,x]of Object.entries(G.stars||{}))t[+k>5?+k+1:k]=x;G.stars=t;const q={};for(const k in G.got||{}){const[l,i]=k.split('-').map(Number);q[l>5?`${l+1}-${i}`:l===5&&i>1?`6-${i===2?1:3}`:k]=1}G.got=q;if(G.lv>5)G.lv++;else if(G.lv===5&&G.st>1){G.lv=6;G.st=0}G.v=2}
+const save=()=>{try{localStorage.setItem('bgg',JSON.stringify(G))}catch{}prog()};
+/* progress: every step except the Open lab counts once */
+const isDone=(l,i)=>ST[l].n==='Order rush'?G.stars[l]!=null:!!G.got?.[l+'-'+i],cnt=l=>ST[l].s.filter((_,i)=>isDone(l,i)).length;
+function tally(){let d=0,t=0,nx=null;ST.forEach((L,l)=>{if(L.lab)return;t+=L.s.length;d+=cnt(l);const i=L.s.findIndex((_,i)=>!isDone(l,i));if(!nx&&i>=0)nx=[l,i]});return{d,t,nx,pc:Math.floor(d/t*100)}}
+function prog(){const p=tally(),k=p.t-p.d;$('score').textContent=p.pc+'% done';$('left').textContent=k?`${p.d} of ${p.t} steps done, ${k} left`:`All ${p.t} steps done`;$('pts').textContent=G.pts+' points';$('pbar').firstChild.style.width=p.pc+'%';$('pbar').setAttribute('aria-valuenow',p.pc)}
+let miss=0,tries=0,solved=false;
+function win(pts=100){if(solved)return;solved=true;const id=G.lv+'-'+G.st;G.got=G.got||{};if(pts&&!G.got[id]){G.got[id]=1;G.pts+=Math.max(20,pts-40*tries)}save();$('next').disabled=false}
+function lose(){tries++;miss++}
+const slider=(id,l,a,b,st,v,u=' mm')=>`<label class="sl" for="${id}"><span>${l}</span><output id="${id}o">${n(v)}${u}</output><input id="${id}" type="range" min="${a}" max="${b}" step="${st}" value="${v}"></label>`;
+const onS=(id,f,u=' mm')=>{$(id).oninput=e=>{const v=Math.round(+e.target.value*1000)/1000;$(id+'o').textContent=n(v)+u;f(v)}};
+const say=(id,t,bad)=>{$(id).innerHTML=t?`<div class="note${bad?' bad':''}">${t}</div>`:'';if(t&&id==='fb'&&!ST[G.lv].lab)$(id).scrollIntoView({block:'nearest'})};
+function quiz(el,q,opts,right,why){const d=document.createElement('div');d.innerHTML=`<p><b>${q}</b></p><div class="row">${opts.map((o,i)=>`<button data-i="${i}">${o}</button>`).join('')}</div><div></div>`;el.append(d);
+ return new Promise(r=>d.querySelectorAll('button').forEach(b=>b.onclick=()=>{const y=+b.dataset.i===right;d.lastChild.innerHTML=`<div class="note${y?'':' bad'}">${y?'Correct. '+why:'Not quite. Look at the part again and try once more.'}</div>`;if(y){b.className='on';d.querySelectorAll('button').forEach(x=>x.disabled=true);r()}else{lose();b.disabled=true}}))}
+const mass=a=>{const A=d=>Math.PI*d*d/4;return((A(80)-a.C*12-3*A(a.H)-A(a.D))*T+(A(a.B)-A(a.D))*L1)*.00785};
+
+/* guided calculation: one question at a time, each answer changes the 3D part */
+function builder(el,s,refs,f,mod,o={}){const prim=refs[0]===f,L=mod==='L',right=bound(s,f,mod,!prim),E=ext(f),st=s[f].tol,bt=sizeTol(s,f),base=L?lmc(s,f):mmc(s,f),thing=NAME[f],
+ word=f==='C'?'slot':E?'boss':'hole',gw=f==='B'?'ring':f==='C'?'key':'pin',err=f==='C'?'Off centre':'Lean',big=v=>v===Math.max(mmc(s,f),lmc(s,f))?(f==='C'?'Widest ':'Biggest ')+word:(f==='C'?'Narrowest ':'Smallest ')+word;
+ const ans={},a=perfect(s);let note='',busy=false,fin=false;
+ const Q=[{k:'v',q:`Which ${word} has the <b>${L?'least':'most'} metal</b>?`,o:[mmc(s,f),lmc(s,f)].sort((x,y)=>x-y).map(v=>[v,n(v),big(v)]),ok:base,why:`${big(base)}, ${n(base)}. That is ${L?'LMC':'MMC'}.`,no:E?'A boss is solid metal. Think about which one weighs '+(L?'less.':'more.'):`A ${word} is missing metal. ${L?'The more you cut away, the less is left.':'The less you cut away, the more is left.'}`},
+  {k:'p',q:`Look at the yellow frame. Is any datum written <b>before ${f}</b>?`,o:[[1,'Yes'],[0,`No, ${f} is first`]],ok:prim?0:1,why:prim?`${f} is first. There is nothing to lean away from, so only size counts.`:`${refs.slice(0,refs.indexOf(f)).join(' and ')} ${refs.indexOf(f)>1?'come':'comes'} first, so ${f==='C'?'its position':'its lean'} matters too.`,no:'Read the letters from left to right.'}];
+ if(!prim){Q.push({k:'t',q:`How much may ${f} ${f==='C'?'be off':'lean'}? Read it from <b>${f}’s own frame</b>:`,own:1,o:[...new Set([s.B.tol,s.C.tol,s.D.tol])].sort((x,y)=>x-y).map(v=>[v,n(v)]),ok:st,why:`${f} may ${f==='C'?'be off by':'lean'} ${n(st)}.`,no:'Use the number in the second box of the frame shown here.'});
+  if(L)Q.push({k:'bn',q:`The circled ${M('M')} gives extra lean, equal to how far the size has moved from MMC. <b>${n(Math.max(mmc(s,f),lmc(s,f)))} − ${n(Math.min(mmc(s,f),lmc(s,f)))} = ?</b>`,o:[...new Set([0,bt/2,bt])].map(v=>[v,n(v)]),ok:bt,why:`Bonus is ${n(bt)}. Total lean is now ${n(st+bt)}.`,no:`Subtract the two sizes: ${n(Math.max(mmc(s,f),lmc(s,f)))} − ${n(Math.min(mmc(s,f),lmc(s,f)))}.`});
+  Q.push({k:'op',q:L?(E?'A leaning boss cuts into its solid core. So the part that is <b>always</b> solid is…':'A leaning hole cuts further into the metal. So the red line that stays clear of it must be…'):E?'A leaning boss takes up more room. So the gauge ring must be…':f==='C'?'A slot that is off centre leaves less room. So the gauge key must be…':'A leaning hole leaves less room. So the gauge pin must be…',o:[[-1,'Smaller','subtract'],[1,'Bigger','add']],ok:(E?1:-1)*(L?-1:1),why:'',no:L?'We want a line the leaning surface can never cross.':E?'If the ring stayed the same size, would the leaning boss still go in?':'If it stayed the same size, would it still go in?'})}
+ let i=0;const zz=E?-L1-7:T+7,over=()=>a.ec||a.tilt||a.dt;
+ const draw3=()=>{const has=k=>ans[k]!=null;if(has('v'))a[f]=base;const e=(has('t')?ans.t:0)+(has('bn')?ans.bn:0);if(f==='B')a.tilt=e;if(f==='D')a.dt=e;if(f==='C')a.ec=e/2;
+  const dm=[];if(has('v'))dm.push({f,v:base,z:f==='C'?T+2:zz,t:`${word} ${n(base)}`});if(fin)dm.push({f,v:right,z:f==='C'?T+9:zz+(E?-9:9),t:`${L?'LMB':'MMB'} ${n(right)}`,r:1});
+  S.spec=s;const cutS=S.cut;Object.assign(S,{act:a,dims:dm,ghosts:fin?[{f,v:right}]:[],hi:i===0?f:null,g:null,z:0,lean:0,bad:[],pose:{x:0,y:0,t:0}});build()};
+ const draw=()=>{const cur=Q[i]?.k,box=(k,v,l)=>`<div class="${v!=null?'f':''}${cur===k?' a':''}">${v!=null?n(v):'?'}<small>${l}</small></div>`,op=ans.op?(ans.op>0?'+':'−'):'±',ex=!(ans.p===0);
+  el.innerHTML=`<div class="row" style="margin-bottom:8px">${fcf('pos',s.H.tol,refs,{[f]:mod},f)}</div>
+  <div class="boxes">${box('v',ans.v,'Size')}${ex?`<span>${op}</span>${box('t',ans.t,err)}`:''}${ex&&L?`<span>${op}</span>${box('bn',ans.bn,'Bonus')}`:''}<span>=</span>${box('z',fin?right:null,L?'LMB':'MMB')}</div>
+  ${note?`<div class="note">${note}</div>`:''}<div id="ask"></div><div id="fb" aria-live="polite"></div>`;
+  const A=$('ask');if(!fin){const q=Q[i];A.innerHTML=`<p class="qn">Question ${i+1} of ${Q.length}</p><p class="q">${q.q}</p>${q.own?`<div class="row">${f==='B'?fcf('perp',st,['A']):fcf('pos',st,['A','B'],{},null,f!=='C')}</div>`:''}<div class="opt">${q.o.map(x=>`<button data-v="${x[0]}">${x[1]}${x[2]?`<small>${x[2]}</small>`:''}</button>`).join('')}</div>`;
+   A.querySelectorAll('button').forEach(b=>b.onclick=()=>{if(Math.abs(b.dataset.v-q.ok)>1e-6){lose();b.disabled=true;return say('fb',q.no,1)}ans[q.k]=q.ok;note=q.why;i++;if(i>=Q.length){fin=true;note=`<b>${L?'LMB':'MMB'} = ${n(right)} mm.</b> ${prim?'Size only, nothing to add.':L?(E?'Everything inside the red lines is solid in every good part.':'Everything outside the red lines is solid in every good part.'):`This is the size to make the gauge ${gw}.`}`}draw();draw3();$('panel').scrollTop=0;$('ask').scrollIntoView({block:'nearest'})})}
+  else{A.innerHTML=`<button class="go" id="test">${L?'Swing it and check':'Build the gauge and drop the part'}</button>`;$('test').onclick=async()=>{if(busy)return;busy=true;
+    if(L){const m=st+bt,k=f==='B'?'tilt':'dt';await tween(2600,t=>{a[k]=m*Math.cos(t*2*Math.PI);build()});if(!$('fb'))return;stamp('Never crosses',1);say('fb','It touched the red lines at both ends of the swing, but never crossed them. Your LMB is right.')}
+    else{const w=worst(s,f),x=rig(s,w,refs,{B:'M',C:'M',D:'M'});if(f==='C')w.B=mmc(s,'B');x.g.H=null;set({cut:S.cut,act:w,...x,z:60,dims:[{f,v:right,z:f==='C'?22:f==='D'?24:-24,t:`gauge ${gw} ${n(right)}`,r:1,on:'gauge'}]});if(await drop(null)===false||!$('fb'))return;view();stamp('Fits',1);say('fb',`This is the worst ${word} the drawing allows, and it still ${E?'enters the ring':'goes over the '+gw}. The gauge is right.`)}
+    busy=false;o.done(true)}}};
+ set({cut:f!=='C',act:a,near:true,hi:f});draw();draw3();view()}
+
+/* wiggle pad */
+function pad(el,ctx,o={}){el.innerHTML=`<div class="padw"><svg class="pad" id="pad" viewBox="-60 -60 120 120" tabindex="0" role="application" aria-label="Slide the part. Drag, or use the arrow keys."></svg><div style="flex:1 1 170px"><p style="margin:0">Drag the dot to slide the part. The ring shows how far the datum lets it move.</p><p class="big" id="sh" style="margin:4px 0;font-size:26px"></p></div></div>${ctx.refs.includes('C')||o.rot?slider('rot','Rotate the part',-.6,.6,.01,0,'°'):''}`;
+ const K=130,draw=()=>{const f=ctx.refs.find(r=>r==='B'||r==='D'),c=Math.max(0,clear(ctx.s,S.act,ctx.refs,ctx.mods,f)),q=S.pose;$('pad').innerHTML=`<path d="M-60 0h120M0-60v120" stroke="var(--soft)" stroke-width=".5"/><circle r="${Math.max(1,c*K)}" cy="${(f==='D'?S.act.ed:0)*K}" fill="none" stroke="var(--red)" stroke-width="2"/><circle cx="${q.x*K}" cy="${-q.y*K}" r="9" fill="var(--teal)"/>`;
+  $('sh').textContent=`±${n(c)} mm shift`;const v=check(ctx.s,S.act,ctx.refs,ctx.mods,q);S.bad=v.h.map((x,i)=>x>1e-6?'h'+i:0).filter(Boolean);for(const r of ctx.refs)if(r!=='A'&&clear(ctx.s,S.act,ctx.refs,ctx.mods,r)<-1e-6)S.bad.push(r);if(ctx.mods.C==='R'&&S.g?.C!=null)S.g.cy=0;build();ctx.on?.(v)};
+ const move=(x,y,t=S.pose.t)=>{S.pose=clampPose(ctx.s,S.act,ctx.refs,ctx.mods,{x,y,t});draw()};
+ const p=$('pad'),ev=e=>{const b=p.getBoundingClientRect();move(((e.clientX-b.left)/b.width*120-60)/K,-((e.clientY-b.top)/b.height*120-60)/K)};
+ p.onpointerdown=e=>{p.setPointerCapture(e.pointerId);ev(e)};p.onpointermove=e=>{if(p.hasPointerCapture(e.pointerId))ev(e)};
+ p.onkeydown=e=>{const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];if(d){e.preventDefault();move(S.pose.x+d[0]*.02,S.pose.y+d[1]*.02)}};
+ if($('rot'))onS('rot',v=>move(S.pose.x,S.pose.y,v*Math.PI/180),'°');
+ move(S.pose.x,S.pose.y);return{draw,move}}
+const glide=q=>{const a={...S.pose};return tween(700,k=>{S.pose={x:a.x+(q.x-a.x)*k,y:a.y+(q.y-a.y)*k,t:a.t+(q.t-a.t)*k};place()})};
+
+/* ---------- stages ---------- */
+const TXT={A:'<b>A, the flat face.</b> The part sits on this. On a drawing, a letter in a box marks a <b>datum feature</b>: a surface we measure from.',B:'<b>B, the boss.</b> A round stub that goes into a mating hole. It is Ø25 ±0.1, so anything from 24.9 to 25.1 is allowed.',C:'<b>C, the slot.</b> 16 ±0.1 wide. A key fits here and stops the part turning.',D:'<b>D, the centre bore.</b> Ø12 +0.2 / −0.1, so 11.9 to 12.2 is allowed.',H:'<b>The three bolt holes.</b> Ø9 ±0.3. The whole drawing exists to get bolts through these.'};
+const DEC=[['pos','<b>What is controlled.</b> The circle with a cross means <b>position</b>: how far the hole may be from its perfect place.'],['tol','<b>How much error.</b> Each hole’s axis must stay inside a cylinder 0.4 mm wide. Ø means the zone is round. The circled M means this applies at MMC, and bigger holes get extra.'],['A','<b>First datum.</b> Seat the flat face A before anything else.'],['B','<b>Second datum.</b> Then centre on boss B. The circled M after it means the gauge hole for B is made at a fixed size: its <b>maximum material boundary, MMB</b>.'],['C','<b>Third datum.</b> Last, use slot C to stop rotation, also at its MMB.']];
+const b0=BOOK;
+const ST=[
+{n:'Meet the part',d:'Five features and what the letters mean',s:[
+ {t:'No part is ever perfect',do:'Turn the part with your finger, then tap all five labels.',b:'<p>A machine cannot cut exactly 25.000 mm. So a drawing says how far off is still acceptable. That is a <b>tolerance</b>, and <b>GD&T</b> is the symbol language for writing it.</p><div id="fb"></div>',
+  go(){let c=0;set({cut:false,flip:true,tags:['A','B','C','D','H'],onTag:t=>{if(!S.seen[t]){S.seen[t]=1;c++}S.hi=t;build();say('fb',TXT[t]+(c<5?` <br>${5-c} left to find.`:' <br>All five found.'));if(c===5)win()}})}},
+ {t:'Outside or inside?',do:'Answer for the feature shown in red.',b:'<p><b>External</b> features you could grip with a spanner. <b>Internal</b> features you could put a finger into. Every calculation later depends on this, because they behave in opposite ways.</p><div id="w"></div>',
+  async go(){set({cut:false,flip:true,hi:'B',tags:['B']});for(const[f,i,y]of[['B',0,'The boss is solid metal, so it is external.'],['C',1,'The slot is a gap, so it is internal.'],['D',1,'The bore is a hole, so it is internal.']]){S.hi=f;S.tags=[f];build();await quiz($('w'),`Datum ${f}, the ${NAME[f]}, is…`,['External','Internal'],i,y);if(!$('w'))return}win()}}]},
+{n:'The heaviest part',d:'MMC and LMC, found with a weighing scale',s:[
+ {t:'Make the part as heavy as you can',do:'Slide until the scale reads its highest, then press the button.',b:`<div class="big" id="kg"></div>${slider('s','Boss B diameter',24.9,25.1,.01,25)}<div class="row"><button class="go" id="lock">This is the heaviest</button></div><div id="fb"></div>`,
+  go(){set({cut:false,flip:true,tags:['B'],hi:'B'});const u=()=>$('kg').textContent=mass(S.act).toFixed(2)+' g';u();onS('s',v=>{S.act.B=v;build();u()});$('lock').onclick=()=>{if(S.act.B>25.099){say('fb','<b>Boss at 25.1: the most metal allowed.</b> This is called <b>maximum material condition, MMC</b>. The other end, 24.9, is <b>least material condition, LMC</b>.');stamp('Heaviest',1);win()}else{lose();say('fb','There is still room to add metal.',1)}}}},
+ {t:'Now do it with the hole',do:'Find the bore size that makes the part heaviest.',b:`<div class="big" id="kg"></div>${slider('s','Bore D diameter',11.9,12.2,.01,12)}<div class="row"><button class="go" id="lock">This is the heaviest</button></div><div id="fb"></div>`,
+  go(){set({cut:false,flip:true,tags:['D'],hi:'D'});const u=()=>$('kg').textContent=mass(S.act).toFixed(2)+' g';u();onS('s',v=>{S.act.D=v;build();u()});$('lock').onclick=()=>{if(S.act.D<11.901){say('fb','<b>The smallest hole makes the heaviest part.</b> A hole is missing metal, so its MMC is 11.9, the low limit.');stamp('Heaviest',1);win()}else{lose();say('fb','A hole is where metal has been removed. Which size removes the least?',1)}}}},
+ {t:'Two quick ones',do:'Pick the right size.',b:'<div id="w"></div>',async go(){set({cut:false,flip:true,hi:'C',tags:['C']});await quiz($('w'),'Slot C is 16 ±0.1. What is its MMC?',['15.9','16.0','16.1'],0,'It is internal, so the narrowest slot leaves the most metal.');if(!$('w'))return;S.hi='B';S.tags=['B'];build();await quiz($('w'),'Boss B is Ø25 ±0.1. What is its LMC?',['24.9','25.0','25.1'],0,'It is external, so the smallest boss has the least metal.');win()}}]},
+{n:'Tilt takes up space',d:'Why a 25.1 boss needs a 25.3 hole',s:[
+ {t:'A leaning boss needs a wider hole',do:'Slide the lean all the way to 0.2.',b:`<p>${fcf('perp',.2,['A'])}</p><p>This frame says boss B must be square to face A. At MMC its axis may lean only within a 0.2 mm zone.</p>${slider('s','Lean of boss B',0,.2,.01,0)}<div class="eq" id="eq">25.1 + 0.0 = 25.1</div><div id="fb"></div>`,
+  go(){const a=perfect(b0);a.B=25.1;const dd=v=>[{f:'B',v,z:-L1-7,t:'space needed '+n(v),r:1}];set({cut:true,flip:true,near:true,act:a,ghosts:[{f:'B',v:25.1}],dims:dd(25.1)});onS('s',v=>{S.act.tilt=v;S.ghosts=[{f:'B',v:25.1+v}];S.dims=dd(25.1+v);build();$('eq').textContent=`25.1 + ${n(v)} = ${n(25.1+v)}`;if(v>=.2){say('fb','The red lines show the space the boss really occupies: <b>25.3 mm</b>. Size and lean add together.');win()}})}},
+ {t:'Set the gauge hole',do:'Find the smallest ring that still lets the worst good part in.',b:`<p>You are making the ring that receives boss B. It must accept <b>every</b> good part, even the fattest and most tilted one, and be no bigger than that.</p>${slider('s','Gauge hole diameter',24.9,25.6,.05,25.1)}<div class="row"><button class="go" id="lock">Drop the worst good part</button></div><div id="fb"></div>`,
+  go(){const a=worst(b0,'B');set({cut:true,act:a,g:{B:25.1},z:45});onS('s',v=>{S.g.B=v;S.bad=[];S.z=45;build()});$('lock').onclick=async()=>{const v=S.g.B,bl=v<25.299?'B':null;S.bad=bl?['B']:[];S.z=60;build();if(!await drop(bl)||!$('fb'))return;if(bl){lose();stamp('Blocked',0);say('fb','This part is within its drawing limits, but your gauge refused it. The ring is too small.',1)}else if(v>25.301){lose();stamp('Too loose',0);say('fb','It fits, with room to spare. A part leaning more than allowed would also pass. Go smaller.',1)}else{stamp('Fits',1);say('fb','<b>25.3 is the maximum material boundary, MMB, of B</b> when B is located after A. The gauge is made to this size.');win()}}}},
+ {t:'Smaller boss, more lean allowed',do:'Shrink the boss to 24.9 and watch the red lines.',b:`<p>The circled ${M('M')} in B’s frame gives a <b>bonus</b>: every bit the boss is smaller than MMC may be used as extra lean.</p>${slider('s','Boss B diameter',24.9,25.1,.01,25.1)}<div class="bars" id="br"></div><div id="fb"></div>`,
+  go(){const u=v=>{S.act.B=v;S.act.tilt=.2+(25.1-v);build();$('br').innerHTML=[['Boss size',v,(v-24.6)/.8],['Lean allowed',.2+25.1-v,(.2+25.1-v)/.5],['Boundary',25.3,(25.3-24.6)/.8]].map((r,i)=>`<div${i>1?' class="r"':''}><span>${r[0]}</span><i style="width:${r[2]*100}%"></i><b>${n(r[1])}</b></div>`).join('')};set({cut:true,act:worst(b0,'B'),g:{B:25.3},ghosts:[{f:'B',v:25.3,on:'gauge'}]});u(25.1);onS('s',v=>{u(v);if(v<=24.9){say('fb','The boss shrank by 0.2 and may lean 0.2 more, 0.4 in total. The boundary stayed at <b>25.3</b>. That is why one fixed gauge can check every size of boss.');win()}})}}]},
+{n:'Read the frame',d:'What each box says, and why order matters',s:[
+ {t:'One sentence in five boxes',do:'Tap each box from left to right.',b:'<p>This is a <b>feature control frame</b>. It controls the three bolt holes.</p><div class="row" id="w"></div><div id="fb"></div>',
+  go(){set({cut:false,flip:true,hi:'H',tags:['H']});$('w').innerHTML=`<span class="fcf"><button data-i="0">${SYM.pos}</button><button data-i="1">Ø0.4${M('M')}</button><button data-i="2">A</button><button data-i="3">B${M('M')}</button><button data-i="4">C${M('M')}</button></span>`;const s=new Set;$('w').querySelectorAll('button').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;b.className='seen';s.add(i);say('fb',DEC[i][1]);const f=i>1?'ABC'[i-2]:'H';S.hi=f;S.tags=[f];build();if(s.size===5)win()})}},
+ {t:'Lock the part down',do:'Press the three buttons in the right order.',b:'<p>A loose part can move in six ways: slide three ways and turn three ways. Datums take those away <b>in the order written</b>: A, then B, then C.</p><div class="row"><button data-f="C">Key into slot C</button><button data-f="A">Face A onto the plate</button><button data-f="B">Boss B into the ring</button></div><div class="big" id="df">6 movements left</div><div id="fb"></div>',
+  go(){set({cut:false,g:{B:25.3,C:15.8},z:38});S.wob=6;let k=0;const W=[['A',3,'A stopped three: moving up and down, and tipping both ways.'],['B',1,'B stopped two more: sliding left–right and front–back. The part can still turn.'],['C',0,'C stopped the last one: turning. The part is fully located.']];$('body').querySelectorAll('[data-f]').forEach(b=>b.onclick=async()=>{if(k>2)return;const w=W[k];if(b.dataset.f!==w[0]){lose();return say('fb',`Not yet. The frame names ${w[0]} next. Order changes the answer, as you will see in the next stage.`,1)}b.className='on';b.disabled=true;k++;S.wob=w[1];if(w[0]==='A'){S.z=17}if(w[0]==='B')S.z=0.01;if(w[0]==='C'){S.wob=0;S.z=0}if(w[0]==='B')S.wob=1;place();$('df').textContent=w[1]+(w[1]===1?' movement':' movements')+' left';say('fb',w[2]);if(k===3){stamp('Located',1);win()}})}}]},
+{n:'Build the gauge',d:'Find each MMB in three short questions',s:[
+ {t:'Three questions',do:'Read, then press Next.',b:`<p>To find any MMB, ask the same three questions:</p><div class="note"><b>Size.</b> Which size has the most metal?<br><b>Order.</b> Does another datum come before it? If not, stop here.<br><b>Lean.</b> Add it for a boss. Subtract it for a hole or slot.</div><p>The game asks them one at a time and the part changes with each answer.</p>`,go(){set({cut:true,act:worst(b0,'B'),g:{B:25.3}});win(20)}},
+ ...[[0,'B'],[0,'C'],[1,'B'],[2,'D'],[3,'D']].map(([r,f])=>({t:`Gauge ${f==='B'?'ring for boss B':f==='C'?'key for slot C':'pin for bore D'}`,b:'<div id="w"></div>',go(){builder($('w'),b0,REFS[r],f,'M',{done:()=>win()})}}))]},
+{n:'M, L or nothing',d:'What the letter after a datum changes',s:[
+ {t:'Room to move is useful',do:'Get the most shift: make the boss small and square, then drag the dot.',b:`<div class="row">${fcf('pos',.4,['A','B'])}</div><p>The ring is fixed at 25.3. If the real boss is smaller, the part can slide a little. That is <b>datum shift</b>.</p>${slider('s','Boss B diameter',24.9,25.1,.01,25.1)}${slider('l','Lean of boss B',0,.2,.01,.2)}<div id="w"></div><div id="fb"></div>`,
+  go(){const a=worst(b0,'B');set({cut:false,act:a,...rig(b0,a,['A','B'],{B:'M'})});const p=pad($('w'),{s:b0,refs:['A','B'],mods:{B:'M'}});const u=()=>{p.move(S.pose.x,S.pose.y);if(S.act.B<=24.9&&S.act.tilt===0){say('fb','<b>25.3 − 24.9 = 0.4 mm total play</b>, or ±0.2 from centre. A small, square boss gives the most shift. A boss at its boundary gives none.');win()}};onS('s',v=>{S.act.B=v;u()});onS('l',v=>{S.act.tilt=v;u()})}},
+ {t:'Same part, three rules',do:'Try all three buttons.',b:`<p>The boss is 25.0 and square.</p><div class="row" id="m"><button data-m="M">B ${M('M')} MMB</button><button data-m="R">B only, RMB</button><button data-m="L">B ${M('L')} LMB</button></div><div id="fb"></div><div id="w"></div>`,
+  go(){const X2={M:'<b>MMB, 25.3.</b> Fixed ring at the most-metal boundary. Easy to gauge and easy to assemble. Use it when parts only need to go together.',R:'<b>RMB, regardless of material boundary.</b> No letter. The gauge closes until it grips the real boss, so there is <b>no shift</b>. Use it when centring matters, as in rotating parts.',L:'<b>LMB, 24.5.</b> The boundary is inside the metal (red). It protects a minimum wall thickness. No solid gauge can reach it, so it is measured. The next stage shows how it works.'},s=new Set;const f=m=>{s.add(m);$('m').querySelectorAll('button').forEach(b=>b.className=b.dataset.m===m?'on':'');const a=perfect(b0),md={B:m};set({cut:m==='L',act:a,...rig(b0,a,['A','B'],md)});say('fb',X2[m]);if(m==='L')$('w').innerHTML='';else pad($('w'),{s:b0,refs:['A','B'],mods:md});if(s.size===3)win()};$('m').querySelectorAll('button').forEach(b=>b.onclick=()=>f(b.dataset.m));f('M')}}
+ ]},
+{n:'Metal you can count on',d:'What LMB means, then how to find it',s:[
+ {t:'Which metal is always there?',do:'Swing the boss fully left, then fully right.',b:`<p>This is the thinnest boss allowed, 24.9. It may lean 0.4 in total: 0.2 from its frame, plus 0.2 bonus because it is small.</p>${slider('s','Lean of boss B',-.4,.4,.02,0)}<div id="fb"></div>`,
+  go(){swing('B',24.9,.4,24.5,'tilt','However it leans, the boss never comes inside the red lines. That core, <b>24.5 mm</b>, is solid in every good part. It is the <b>least material boundary, LMB</b>.')}},
+ {t:'Find the LMB of boss B',b:'<div id="w"></div>',go(){builder($('w'),b0,['A','B'],'B','L',{done:()=>win()})}},
+ {t:'Now the same for a hole',do:'Swing the bore fully left, then fully right.',b:`<p>This is the biggest bore allowed, 12.2. It may lean 0.7 in total: 0.4 from its frame, plus 0.3 bonus because it is big.</p>${slider('s','Lean of bore D',-.7,.7,.02,0)}<div id="fb"></div>`,
+  go(){swing('D',12.2,.7,12.9,'dt','The bore never cuts past the red lines. Everything <b>outside 12.9 mm</b> is always solid metal. For a hole, that is the LMB. Designers use it to guarantee a minimum wall.')}},
+ {t:'Find the LMB of bore D',b:'<div id="w"></div>',go(){builder($('w'),b0,['A','D'],'D','L',{done:()=>win()})}}]},
+{n:'Inspection desk',d:'Accept or reject four real parts',s:[
+ [{B:25,tilt:.1,C:16,ec:.02,H:9,px:.1},'A comfortable part','Every pin has room, even without moving the part.'],
+ [{B:24.9,C:16.1,H:8.7,px:.3},'The pattern is 0.3 mm off','The holes are 0.3 from true position but only allow 0.2 at this size. The small boss lets the part slide 0.2, which closes the gap. <b>Datum shift saved a good part.</b> With RMB on B it would be scrap.'],
+ [{B:24.9,C:16.1,H:8.7,sp:.3},'The holes are spread outward','Sliding fixes one hole and makes the opposite one worse. Shift moves the whole pattern together. It cannot repair errors <b>between</b> holes.'],
+ [{B:25.1,tilt:.2,C:15.9,ec:.05,H:8.8,py:.3},'Boss at its limit','The boss fills its 25.3 ring, so there is no shift left. The holes are 0.3 off and allow only 0.25.']
+ ].map(([v,t,why],i)=>({t,do:'Drag the dot to turn every pin grey, then decide.',b:`<div class="row">${fcf('pos',.4,['A','B','C'])}</div><p>Measured: boss Ø${n(v.B)}${v.tilt?', lean '+n(v.tilt):', square'}. Slot ${n(v.C)}. Bolt holes Ø${n(v.H)}. Red pins do not fit.</p><div id="w"></div><div class="row"><button class="go" id="acc">Accept</button><button id="rej">Reject</button></div><div id="fb"></div>`,
+  go(){const a={...perfect(b0),...v},refs=['A','B','C'],mods={B:'M',C:'M'};set({cut:false,act:a,...rig(b0,a,refs,mods)});const p=pad($('w'),{s:b0,refs,mods}),r=solve(b0,a,refs,mods);const j=async y=>{if(solved)return;$('acc').disabled=$('rej').disabled=true;const good=y===r.ok;if(!good)lose();await glide(r.q);if(!$('fb'))return;p.draw();stamp(r.ok?'Accept':'Reject',r.ok);say('fb',(good?'<b>Right call.</b> ':`<b>This one should be ${r.ok?'accepted':'rejected'}.</b> `)+why,!good);win(good?100:60)};$('acc').onclick=()=>j(true);$('rej').onclick=()=>j(false)}}))},
+{n:'Order rush',d:'Eight random drawings, three lives',s:[{t:'Order rush',b:'<div id="w"></div>',go(){rush()}}]},
+{n:'Open lab',d:'Enter your own drawing and test any part',lab:1,s:[{t:'Open lab',b:'<div id="w"></div>',go(){lab();win(0)}}]}
+];
+function swing(f,v,m,b,k,txt){const a=perfect(b0),z=f==='B'?-L1-7:T+7,seen=[0,0];a[f]=v;set({cut:true,near:true,act:a,ghosts:[{f,v:b}],dims:[{f,v:b,z,t:'always clear: '+n(b),r:1}]});if(f==='B'){S.dims[0].t='always solid: '+n(b);build()}else{S.dims[0].t='solid outside '+n(b);build()}
+ onS('s',x=>{S.act[k]=x;build();if(x<=-m+.001)seen[0]=1;if(x>=m-.001)seen[1]=1;if(seen[0]&&seen[1]&&!solved){say('fb',txt);win()}})}
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+function rush(){let k=0,lives=3,sc=0,run=0;$('body').querySelector('h2').textContent='Order rush';
+ const ask=()=>{const s={B:{nom:rnd([20,22,24,25,26]),tol:rnd([.1,.2,.3])},C:{nom:rnd([12,14,16]),tol:rnd([.1,.2])},D:{nom:rnd([10,12,14]),tol:rnd([.3,.4,.5])},H:{nom:9,p:.3,m:.3,tol:.4}};for(const f of['B','C','D']){s[f].p=rnd([.1,.2]);s[f].m=rnd([.1,.2])}
+  const refs=rnd(REFS),f=rnd(refs.filter(x=>x!=='A')),mod=k<2?'M':rnd(['M','M','M','L','R']);S.spec=s;const a=perfect(s);set({cut:f!=='C',act:a,g:{},z:45});
+  const prim=refs[0]===f,right=bound(s,f,mod,!prim),R1=v=>Math.round(v*1000)/1000,g=ext(f)?1:-1,c=[bound(s,f,'M',1),bound(s,f,'M',0),bound(s,f,'L',1),bound(s,f,'L',0),mmc(s,f)-g*s[f].tol].map(R1),opt=[...new Set([...(right==null?[]:[R1(right)]),...c.sort(()=>Math.random()-.5)])].slice(0,3).sort((x,y)=>x-y);
+  S.hi=f;S.near=true;S.z=0;S.g=null;build();view();
+  $('w').innerHTML=`<p><b>Order ${k+1} of 8.</b> ${lives} ${lives===1?'life':'lives'}, ${sc} points${run>1?`, streak of ${run}`:''}</p><div class="row">${fcf('pos',s.H.tol,refs,{[f]:mod},f)}</div>
+  <p>${f} is the ${NAME[f]}: <b>${dia(f)}${n(s[f].nom)} +${n(s[f].p)} / −${n(s[f].m)}</b>, with its own frame:</p><div class="row">${f==='B'?fcf('perp',s.B.tol,['A']):fcf('pos',s[f].tol,['A','B'],{},null,f!=='C')}</div><p class="q">What size is the boundary for ${f}?</p><div class="opt">${opt.map(v=>`<button data-v="${v}">${n(v)}</button>`).join('')}<button data-v="R">No fixed size</button></div><div id="fb" aria-live="polite"></div><div id="nx"></div>`;
+  $('w').querySelectorAll('.opt button').forEach(b=>b.onclick=()=>{$('w').querySelectorAll('.opt button').forEach(x=>x.disabled=true);const y=right==null?b.dataset.v==='R':Math.abs(b.dataset.v-right)<1e-6;
+   const L=mod==='L',w=right==null?`No letter after ${f} means RMB. The gauge closes on the real part.`:prim?`${f} is first, so only size counts: <b>${n(right)}</b>.`:`${L?'Least':'Most'} metal ${n(L?lmc(s,f):mmc(s,f))} ${(g*(L?-1:1))>0?'+':'−'} ${n(s[f].tol)}${L?` ${g<0?'+':'−'} bonus ${n(sizeTol(s,f))}`:''} = <b>${n(right)}</b>.`;
+   if(right!=null){S.hi=null;S.act[f]=L?lmc(s,f):mmc(s,f);const e=prim?0:s[f].tol+(L?sizeTol(s,f):0);if(f==='B')S.act.tilt=e;if(f==='D')S.act.dt=e;if(f==='C')S.act.ec=e/2;S.ghosts=[{f,v:right}];S.dims=[{f,v:right,z:f==='C'?T+4:ext(f)?-L1-7:T+7,t:`${L?'LMB':'MMB'} ${n(right)}`,r:1}];build()}
+   k++;if(y){run++;sc+=100+20*(run-1)}else{run=0;lives--}stamp(y?'Correct':'Not this one',y);say('fb',w,!y);const end=k>=8||!lives;$('nx').innerHTML=`<div class="row"><button class="go">${end?'See result':'Next order'}</button></div>`;$('nx').querySelector('button').onclick=end?fin:ask;$('nx').scrollIntoView({block:'end'})})};
+ const fin=()=>{G.best=Math.max(G.best,sc);miss=0;tries=0;$('w').innerHTML=`<p class="big">${sc} points</p><p>${lives?'All eight orders shipped.':'Out of lives after order '+k+'.'} Your best is ${G.best}.</p><div class="row"><button class="go">Play again</button></div>`;$('w').querySelector('button').onclick=rush;G.pts+=sc;solved=true;G.stars[RUSH]=Math.max(G.stars[RUSH]||0,lives);save();$('next').disabled=false};
+ $('w').innerHTML=`<p>Each order is a new drawing. Pick the right boundary size. Check three things: the letter after the datum, the size with most or least metal, and whether anything comes before it.</p><p>Your best is ${G.best}.</p><div class="row"><button class="go">Start</button></div>`;set({cut:false,act:perfect(b0),g:{B:25.3,C:15.8,H:8.3},z:30});$('w').querySelector('button').onclick=ask}
+let LAB={s:copy(BOOK),r:0,mods:{B:'M',C:'M',D:'M'},a:null};
+function lab(){const s=LAB.s;S.spec=s;LAB.a=LAB.a||perfect(s);const refs=REFS[LAB.r],mods=LAB.mods,ds=refs.filter(f=>f!=='A'),W=$('w');
+ const lim=(f)=>[s[f].nom-s[f].m,s[f].nom+s[f].p];for(const f of['B','C','D','H']){const[l,h]=lim(f);LAB.a[f]=Math.min(h,Math.max(l,LAB.a[f]))}
+ const calc=f=>{const p=refs[0]===f,b=bound(s,f,mods[f],!p),g=ext(f)?'+':'−',o=ext(f)?'−':'+';return mods[f]==='R'?'closes on the part':mods[f]==='M'?`${n(mmc(s,f))} ${g} ${p?'0':n(s[f].tol)} = <b>${n(b)}</b>`:`${n(lmc(s,f))} ${o} ${p?'0':`(${n(s[f].tol)} + ${n(sizeTol(s,f))})`} = <b>${n(b)}</b>`};
+ W.innerHTML=`<p>Choose which frame controls the bolt holes.</p><div class="row" id="fr">${REFS.map((r,i)=>`<button data-i="${i}" class="${i===LAB.r?'on':''}">${r.join(' | ')}</button>`).join('')}</div>
+ <div class="row">${fcf('pos',s.H.tol,refs,mods)}</div>
+ ${ds.map(f=>`<div class="pick"><b>${f}, ${NAME[f]}</b><div class="row" data-f="${f}">${[['M','MMB'],['R','RMB'],['L','LMB']].map(m=>`<button data-m="${m[0]}" class="${mods[f]===m[0]?'on':''}">${m[1]}</button>`).join('')}<span style="font-size:18px">${calc(f)}</span></div></div>`).join('')}
+ <h3>The part you made</h3><div id="sl"></div><div id="pd"></div><div class="row"><button class="go" id="fit">Find a fit</button><button id="drp">Drop it in</button><button id="per">Perfect part</button></div><div id="fb"></div>
+ ${slider('ex','Draw errors larger by',1,8,1,S.ex,'×')}
+ <details id="dv"${LAB.open?' open':''}><summary>Change the drawing values</summary><p>Type in another exercise. The tolerance column is the datum’s own position or perpendicularity value.</p><div class="vals"><span></span><span>Size</span><span>Plus</span><span>Minus</span><span>Tol.</span>${['B','C','D','H'].map(f=>`<span>${f==='H'?'Holes':f+' '+NAME[f].replace('centre ','')}</span>${['nom','p','m','tol'].map(k=>`<input id="v${f}${k}" inputmode="decimal" aria-label="${NAME[f]} ${k}" value="${n(s[f][k])}">`).join('')}`).join('')}</div><div id="ve"></div><div class="row" style="margin-top:10px"><button id="bk">Restore the book example</button></div></details>`;
+ const a=LAB.a;const sl=[...ds.map(f=>[f,`${f}, ${NAME[f]} size`,...lim(f),.01]),...(ds.includes('B')?[['tilt','Lean of B',0,s.B.tol+sizeTol(s,'B')]]:[]),...(ds.includes('D')?[['dt','Lean of D',0,s.D.tol+sizeTol(s,'D')]]:[]),...(ds.includes('C')?[['ec','C off centre',-.2,.2]]:[]),['H','Bolt hole size',...lim('H')],['px','Hole pattern off, left–right',-.6,.6],['py','Hole pattern off, front–back',-.6,.6],['sp','Holes spread outward',-.5,.5]];
+ $('sl').innerHTML=sl.map(r=>slider('L'+r[0],r[1],n(r[2]),n(r[3]),.01,a[r[0]])).join('');
+ const load=()=>{const r=rig(s,a,refs,mods);S.act=a;S.g=r.g;S.ghosts=r.ghosts;S.lean=r.lean;S.z=r.lean?5:0};
+ set({cut:S.cut,act:a});load();if(mods.C==='R'&&ds.includes('C')){}
+ const verdict=()=>{const r=solve(s,a,refs,mods),bad=ds.filter(f=>clear(s,a,refs,mods,f)<-1e-6);say('fb',bad.length?`<b>Rejected.</b> ${bad.map(f=>'Datum '+f).join(' and ')} breaks its own boundary, so it cannot enter its gauge element.`:r.ok?`<b>Accepted.</b> ${check(s,a,refs,mods,clampPose(s,a,refs,mods,{x:0,y:0,t:0})).worst<=1e-6?'It fits without any shift.':'It fits, but only by using datum shift.'}`:`<b>Rejected.</b> The best position still misses by ${n(Math.max(.001,r.v))} mm.`,bad.length||!r.ok);return{...r,bad}};
+ const p=pad($('pd'),{s,refs,mods},{rot:true});verdict();
+ for(const r of sl)onS('L'+r[0],v=>{a[r[0]]=v;load();p.move(S.pose.x,S.pose.y);verdict()});
+ $('fit').onclick=async()=>{const r=verdict();await glide(r.q);if($('pad'))p.draw();stamp(r.ok&&!r.bad.length?'Fits':'No fit',r.ok&&!r.bad.length)};
+ $('drp').onclick=async()=>{const r=verdict(),c=check(s,a,refs,mods,S.pose),bl=r.bad[0]||(c.h.some(x=>x>1e-6)?'H':null);S.z=60;await drop(bl);stamp(bl?'Blocked':'Fits',!bl)};
+ $('per').onclick=()=>{LAB.a=null;lab()};
+ $('fr').querySelectorAll('button').forEach(b=>b.onclick=()=>{LAB.r=+b.dataset.i;lab()});W.querySelectorAll('[data-f] button').forEach(b=>b.onclick=()=>{mods[b.parentNode.dataset.f]=b.dataset.m;lab()});
+ onS('ex',v=>{S.ex=v;load();build()},'×');$('dv').ontoggle=e=>LAB.open=e.target.open;
+ W.querySelectorAll('.vals input').forEach(i=>i.onchange=()=>{const t=copy(s);W.querySelectorAll('.vals input').forEach(x=>t[x.id[1]][x.id.slice(2)]=parseFloat(x.value.replace(',','.')));
+  const e=Object.entries(t).flatMap(([f,o])=>Object.values(o).some(v=>!(v>=0))?[`${NAME[f]}: enter numbers of 0 or more`]:o.p>1||o.m>1||o.tol>1?[`${NAME[f]}: tolerances up to 1 mm`]:[]);
+  if(!e.length){if(t.B.nom>38||t.B.nom<t.D.nom+6)e.push('boss must be at least 6 mm larger than the bore, up to 38 mm');if(t.D.nom<5)e.push('bore from 5 mm');if(t.C.nom<6||t.C.nom>24)e.push('slot from 6 to 24 mm');if(t.H.nom<5||t.H.nom>12)e.push('bolt holes from 5 to 12 mm')}
+  if(e.length)return say('ve','Not applied. '+e[0][0].toUpperCase()+e[0].slice(1)+'.',1);LAB.s=t;LAB.a=null;lab()});
+ $('bk').onclick=()=>{LAB.s=copy(BOOK);LAB.a=null;lab()}}
+
+/* ---------- navigation ---------- */
+const RUSH=ST.findIndex(x=>x.n==='Order rush');
+function show(l,s){const L=ST[l];if(s===0){miss=0}G.lv=l;G.st=s;save();tries=0;solved=false;S.spec=copy(BOOK);if(!L.lab)S.ex=6;$('next').disabled=!(L.lab||isDone(l,s));
+ const p=L.s[s];$('body').innerHTML=`<h2>${p.t}</h2>${p.do?`<p class="do">${p.do}</p>`:''}${p.b}`;$('panel').scrollTop=0;$('stamp').className='';$('back').disabled=!l&&!s;$('dots').textContent=`Step ${s+1} of ${L.s.length}`;const last=s===L.s.length-1;$('next').textContent=last?(l===ST.length-1?'All stages':'Next stage'):'Next';p.go()}
+$('next').onclick=()=>{const L=ST[G.lv];if(G.st<L.s.length-1)return show(G.lv,G.st+1);if(G.lv!==RUSH&&!L.lab)G.stars[G.lv]=Math.max(G.stars[G.lv]||0,miss<2?3:miss<5?2:1);save();G.lv<ST.length-1?show(G.lv+1,0):menu()};
+$('back').onclick=()=>G.st?show(G.lv,G.st-1):show(G.lv-1,ST[G.lv-1].s.length-1);
+function menu(){const p=tally(),k=p.t-p.d;$('mp').textContent=p.pc+'% complete';$('ml').textContent=k?`${k} ${k===1?'step':'steps'} left out of ${p.t}. The Open lab is extra and is not counted.`:'Every step is finished. The Open lab is there to explore.';$('cont').textContent=p.nx?`Continue: ${ST[p.nx[0]].n}, step ${p.nx[1]+1}`:'Go to the Open lab';$('cont').onclick=()=>{$('menu').hidden=true;show(...(p.nx||[ST.length-1,0]))};$('list').innerHTML=ST.map((l,i)=>`<button data-i="${i}" class="${i===G.lv?'go':''}"><span>${i+1}. ${l.n}</span>${l.lab?'':`<span${i===G.lv?'':' class="st"'} aria-label="${G.stars[i]||0} of 3 stars">${'★'.repeat(G.stars[i]||0)}${'☆'.repeat(3-(G.stars[i]||0))}</span>`}<small>${l.d}</small>${l.lab?'<em>Optional</em>':`<div class="bar"><i style="width:${cnt(i)/l.s.length*100}%"></i></div><em>${cnt(i)===l.s.length?'Complete':`${Math.floor(cnt(i)/l.s.length*100)}%, ${l.s.length-cnt(i)} of ${l.s.length} steps left`}</em>`}</button>`).join('');$('list').querySelectorAll('button').forEach(b=>b.onclick=()=>{$('menu').hidden=true;show(+b.dataset.i,0)});$('menu').hidden=false;$('mclose').focus()}
+$('mbtn').onclick=menu;$('mclose').onclick=()=>{$('menu').hidden=true;$('mbtn').focus()};addEventListener('keydown',e=>{if(e.key==='Escape')$('menu').hidden=true});
+$('cut').onclick=()=>{S.cut=!S.cut;$('cut').className=S.cut?'on':'';build();view()};$('cam').onclick=()=>view();
+const boot=d=>{if(d?.lv!=null){G.lv=d.lv;G.st=d.st;if(d.lab)LAB=d.lab}
+ try{init3d();$('load').remove();$('tools').hidden=false;requestAnimationFrame(loop)}catch(e){console.error(e);$('load').textContent='3D could not start in this browser. The lessons and calculations below still work.'}
+ if(!ST[G.lv]?.s[G.st]){G.lv=0;G.st=0}show(G.lv,G.st);if(ok3d)view(true)};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({lv:G.lv,st:G.st,lab:LAB}));
+hot?.ready?hot.ready(boot):boot(hot?.data);
+window.GAME={show,ST,S,get G(){return G},builder}
+}
+</script></body></html>
